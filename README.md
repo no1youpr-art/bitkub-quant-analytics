@@ -1,41 +1,32 @@
-# Bitkub Quant Analytics (Production Ready for Netlify)
+# Bitkub Quant Analytics V2 (Production Ready — Netlify + Supabase Auth)
 
-เว็บแอปพลิเคชันคัดกรองเหรียญคริปโต วิเคราะห์ Multi-Timeframe (`15m`, `30m`, `1H`, `1D`) และคำนวณขนาดไม้พร้อมหักค่าธรรมเนียม Bitkub (0.25%/ขา + VAT 7%) โดยดึงข้อมูลราคาและแท่งเทียนจริงจาก **Bitkub Public API** ผ่าน **Netlify Serverless Functions** (แก้ปัญหา CORS 100% และไม่ต้องใช้ API Key)
+อัปเกรดครบชุดพร้อมขึ้นเว็บจริง:
+- **THB-Only 100%**: ตัดคู่ตลาด `USDT` ออกทั้งหมด และคัดเฉพาะเหรียญที่ดึงแท่งเทียนสำเร็จจริง
+- **Smart Screener**: ผสมเหรียญสภาพคล่องสูง + เหรียญที่กำลังวิ่งแรงใน 24 ชม. พร้อมคะแนน **⚡ เทรดสั้น (Scalp Score)**
+- **แบ่งไม้ 1–5 ไม้ + สูตรพีระมิด (20/30/50)** และเป้าขาย 3 ระดับ (**TP1 / TP2 / TP3**) หักค่าธรรมเนียม Bitkub 0.25%/ขา (+VAT 7%)
+- **UI คลีน รองรับมือถือ/คอม**: สลับธีมสว่าง/มืด, ไทย/อังกฤษ (TH/EN), โหมดมือใหม่ (🎓)
+- **สมุดเทรด (Trade Log) + ระบบล็อกอินยืนยันอีเมลจริง** ด้วย Supabase Auth (จำเฉพาะเบราว์เซอร์ที่ใช้ เปิดเครื่องอื่นต้องล็อกอินใหม่)
 
-## โครงสร้างโปรเจกต์
-```
-bitkub-quant-analytics/
-├── netlify.toml                  # ตั้งค่า Routing (/api/* -> Netlify Functions)
-├── package.json
-├── netlify/
-│   └── functions/
-│       ├── _ta.js                # ฟังก์ชันคำนวณ EMA, RSI, ATR, 5-Zone และดึง Bitkub API
-│       ├── screener.js           # คัดกรองเหรียญวอลุ่มสูงทั้งกระดาน + คำนวณ 7D/24H
-│       └── analyze.js            # ดึงแท่งเทียน 15m, 30m, 1H, 1D ของเหรียญที่เลือก
-└── public/
-    └── index.html                # หน้าเว็บหลัก (Scatter Plot 5 โซน, กราฟ 4 TF, คำนวณวางไม้)
-```
+---
 
-## วิธีเอาขึ้นเว็บจริงบน Netlify (เลือกได้ 2 วิธี)
+## ส่วนที่ 1: วิธีอัปเดตขึ้นเว็บ Netlify เดิม (ใช้เวลา 1 นาที)
+1. แตกไฟล์ `bitkub-quant-analytics-v2-netlify.zip`
+2. เปิด Repository `bitkub-quant-analytics` บน GitHub → กด **Add file** → **Upload files**
+3. ลากไฟล์และโฟลเดอร์ข้างในโฟลเดอร์ `bitkub-quant-analytics` ทั้งหมดวางทับของเดิม → กด **Commit changes**
+4. Netlify จะตรวจจับและ Deploy เวอร์ชัน V2 ให้อัตโนมัติภายใน 30 วินาที
 
-### วิธีที่ 1: ผ่าน GitHub + Netlify (แนะนำ — อัปเดตง่าย ฟรี 100%)
-1. แตกไฟล์ ZIP นี้ แล้วสร้าง Repository ใหม่บน GitHub (เช่น `bitkub-quant-analytics`)
-2. อัปโหลดไฟล์ทั้งหมดในโฟลเดอร์ `bitkub-quant-analytics` ขึ้น GitHub
-3. เข้าเว็บ [app.netlify.com](https://app.netlify.com) กด **Add new site** → **Import an existing project** → เลือก **GitHub**
-4. เลือก Repository ที่เพิ่งสร้าง แล้วกด **Deploy site** (ไม่ต้องตั้งค่า Build command เพิ่ม เพราะ `netlify.toml` ตั้งค่าให้ครบแล้ว)
-5. รอประมาณ 30 วินาที จะได้ลิงก์ `.netlify.app` ใช้งานจริงทันที
+---
 
-### วิธีที่ 2: อัปขึ้นตรงจากเครื่องด้วย Netlify CLI (ไม่ต้องใช้ GitHub)
-1. ติดตั้ง Node.js (เวอร์ชัน 18 ขึ้นไป)
-2. เปิด Terminal ในโฟลเดอร์ `bitkub-quant-analytics`
-3. รันคำสั่ง:
-   ```bash
-   npx netlify-cli login
-   npx netlify-cli deploy --prod
-   ```
-4. ทดสอบรันบนเครื่องก่อนอัปจริงได้ด้วยคำสั่ง:
-   ```bash
-   npx netlify-cli dev
-   ```
+## ส่วนที่ 2: วิธีเปิดระบบ "ยืนยันอีเมลจริง + ซิงก์สมุดเทรดส่วนตัว" (ฟรี 100% ผ่าน Supabase)
+*(ถ้ายังไม่ทำขั้นตอนนี้ เว็บยังดึงราคาสดและเก็บ Trade Log ในเบราว์เซอร์เครื่องนี้ได้ทันที)*
 
-> **หมายเหตุสำคัญ:** ห้ามใช้วิธีลากโฟลเดอร์วาง (Netlify Drop) เพราะ Netlify Drop รองรับเฉพาะไฟล์ HTML ธรรมดา จะไม่รันโฟลเดอร์ `netlify/functions` ทำให้ดึงข้อมูล Bitkub ไม่ได้ครับ
+1. สมัครฟรีที่ [supabase.com](https://supabase.com) → กด **New project** → ตั้งชื่อ เช่น `bitkub-quant` → เลือก Region **Singapore** → กดสร้าง
+2. ไปที่เมนูซ้าย **SQL Editor** → กด **New query** → คัดลอกโค้ดทั้งหมดในไฟล์ `supabase_setup.sql` มาวางแล้วกด **Run** (เพื่อสร้างตารางเก็บ Trade Log และล็อกสิทธิ์ให้แต่ละบัญชีเห็นเฉพาะของตัวเอง)
+3. ไปที่ **Authentication** → **URL Configuration** → ใส่ลิงก์เว็บ `.netlify.app` ของคุณลงในช่อง **Site URL** (เพื่อให้ลิงก์ยืนยันอีเมลเด้งกลับมาที่เว็บของคุณ)
+4. ไปที่ **Project Settings** → **API** แล้วคัดลอก 2 ค่านี้:
+   - `Project URL`
+   - `anon public` key
+5. กลับไปที่หน้าเว็บ Netlify ของคุณ → **Site configuration** → **Environment variables** → กด **Add a variable** เพิ่ม 2 ตัวแปร:
+   - `SUPABASE_URL` = *(วาง Project URL)*
+   - `SUPABASE_ANON_KEY` = *(วาง anon public key)*
+6. ไปที่แท็บ **Deploys** ใน Netlify → กด **Trigger deploy** → **Deploy site** เป็นอันเสร็จสมบูรณ์!

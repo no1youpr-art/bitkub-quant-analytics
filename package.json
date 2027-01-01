@@ -1,7 +1,7 @@
 {
   "name": "bitkub-quant-analytics",
-  "version": "1.0.0",
-  "description": "Live Bitkub Crypto Screener, Scatter Analytics & Multi-Timeframe Trade Planner for Netlify",
+  "version": "2.0.0",
+  "description": "Bitkub Quant Analytics V2 — THB-Only Live Screener, 5-Zone Scatter, Multi-TF, 1-5 Tranche Position Sizing & Verified Auth",
   "private": true,
   "engines": {
     "node": ">=18.0.0"
