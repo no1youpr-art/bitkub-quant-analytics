@@ -1,0 +1,13 @@
+{
+  "name": "bitkub-quant-analytics",
+  "version": "1.0.0",
+  "description": "Live Bitkub Crypto Screener, Scatter Analytics & Multi-Timeframe Trade Planner for Netlify",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "npx netlify-cli dev",
+    "deploy": "npx netlify-cli deploy --prod"
+  }
+}

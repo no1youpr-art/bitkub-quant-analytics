@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bitkub Quant Analytics — ระบบคัดกรอง & วางแผนเทรดคริปโตเรียลไทม์</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Thai"', 'Inter', 'sans-serif']
+          },
+          colors: {
+            navy: '#0F172A',
+            navyLight: '#1E293B',
+            gold: '#F59E0B',
+            goldDark: '#D97706'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #F1F5F9; color: #0F172A; }
+    .card { background: #FFFFFF; border-radius: 1.15rem; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06); border: 1px solid #E2E8F0; }
+    .tab-pill { transition: all 0.2s ease; }
+    .tab-pill.active { background: #F59E0B; color: #0F172A; font-weight: 700; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35); }
+    .tab-pill:not(.active) { color: #CBD5E1; }
+    .tab-pill:not(.active):hover { background: rgba(255,255,255,0.08); color: #FFFFFF; }
+    .tf-btn.active { background: #0F172A; color: #FFFFFF; border-color: #0F172A; }
+    .zone-chip { transition: all 0.15s ease; cursor: pointer; }
+    .zone-chip.dimmed { opacity: 0.35; }
+    .skeleton { background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    /* Custom thin scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header (matching clean PVD Analytics aesthetic) -->
+  <header class="bg-navy text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-6xl mx-auto px-4 pt-3 pb-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gold flex items-center justify-center shadow-inner">
+            <svg class="w-6 h-6 text-navy" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7 15v2m4-6v6m4-9v9m4-5v5" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight">Bitkub Quant Analytics</h1>
+              <span id="statusBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                กำลังเชื่อมต่อ...
+              </span>
+            </div>
+            <p id="lastUpdatedText" class="text-[11px] text-slate-400">ดึงข้อมูลราคา &amp; แท่งเทียนจริงผ่าน Bitkub Public API</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="refreshBtn" onclick="loadScreener(true)" class="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+            <svg id="refreshIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            อัปเดตสด
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Pills -->
+      <nav class="flex items-center gap-1.5 mt-3 overflow-x-auto pb-0.5">
+        <button onclick="switchTab('overview')" id="tab-overview" class="tab-pill active text-xs sm:text-sm px-4 py-2 rounded-full whitespace-nowrap">
+          📊 ภาพรวม &amp; แผนภาพกระจาย
+        </button>
+        <button onclick="switchTab('analyze')" id="tab-analyze" class="tab-pill text-xs sm:text-sm px-4 py-2 rounded-full whitespace-nowrap">
+          📈 วิเคราะห์ 4 TF &amp; คำนวณวางไม้
+        </button>
+        <button onclick="switchTab('settings')" id="tab-settings" class="tab-pill text-xs sm:text-sm px-4 py-2 rounded-full whitespace-nowrap">
+          ⚙️ ตัวกรอง Screener &amp; API
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Alert Banner (shown if API unreachable / local file:// open) -->
+  <div id="errorBanner" class="hidden max-w-6xl w-full mx-auto px-4 mt-4">
+    <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3.5 text-xs sm:text-sm flex items-start gap-2.5">
+      <span class="text-base">⚠️</span>
+      <div>
+        <p class="font-bold">ไม่สามารถเชื่อมต่อ Netlify Functions (/api/screener) ได้</p>
+        <p id="errorBannerMsg" class="text-amber-800 mt-0.5">หากเปิดไฟล์นี้ตรง ๆ จากเครื่องโดยไม่ได้รันผ่าน Netlify กรุณาอัปโหลดขึ้น Netlify หรือรันคำสั่ง <code>npx netlify-cli dev</code></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+
+    <!-- ==================== TAB 1: OVERVIEW & SCATTER ==================== -->
+    <section id="panel-overview" class="space-y-5">
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="card p-4">
+          <p class="text-xs text-slate-500">เหรียญที่ผ่านเกณฑ์คัดกรอง</p>
+          <p id="kpiCount" class="text-2xl font-extrabold text-navy mt-1">--</p>
+          <p id="kpiTotalPairs" class="text-[11px] text-slate-400 mt-0.5">จากทั้งหมด -- คู่บน Bitkub</p>
+        </div>
+        <div class="card p-4">
+          <p class="text-xs text-slate-500">โซนเด่น (น่าลงทุน)</p>
+          <p id="kpiStrong" class="text-2xl font-extrabold text-emerald-600 mt-1">--</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">แข็งแกร่งทั้ง 7 วัน &amp; 24 ชม.</p>
+        </div>
+        <div class="card p-4">
+          <p class="text-xs text-slate-500">โซนย่อตัว / ฟื้นตัว</p>
+          <p id="kpiWatch" class="text-2xl font-extrabold text-amber-500 mt-1">--</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">จังหวะเฝ้าจับตาหาแนวรับ</p>
+        </div>
+        <div class="card p-4">
+          <p class="text-xs text-slate-500">วอลุ่มรวมกลุ่มคัดกรอง (24h)</p>
+          <p id="kpiVolume" class="text-2xl font-extrabold text-navy mt-1">--</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">เฉพาะเหรียญสภาพคล่องสูง</p>
+        </div>
+      </div>
+
+      <!-- Quick Search ANY Bitkub Coin -->
+      <div class="card p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-navy">ค้นหาเหรียญใดก็ได้บนกระดาน Bitkub เพื่อวิเคราะห์ 4 TF</h2>
+          <p class="text-xs text-slate-500">พิมพ์ชื่อเหรียญ เช่น OP, BTC, ETH, SOL, XRP, DOGE, KUB, ADA</p>
+        </div>
+        <div class="flex gap-2 w-full sm:w-auto">
+          <input id="quickSearchInput" list="bitkubCoinList" type="text" placeholder="พิมพ์ชื่อเหรียญ..." class="flex-1 sm:w-52 px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-gold" />
+          <datalist id="bitkubCoinList"></datalist>
+          <button onclick="openCoinFromSearch()" class="px-4 py-2 rounded-xl bg-navy hover:bg-navyLight text-white text-sm font-semibold whitespace-nowrap transition">
+            วิเคราะห์ทันที →
+          </button>
+        </div>
+      </div>
+
+      <!-- Bar Chart Card (Top 8 Comparison: 7D vs 24H) -->
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-navy">เปรียบเทียบผลตอบแทน Top 8 เหรียญคะแนนสูงสุด</h2>
+            <p class="text-xs text-slate-500">แท่งสีกรมท่า = ผลตอบแทน 7 วัน (%) · แท่งสีส้ม = 24 ชม. ล่าสุด (%)</p>
+          </div>
+          <span class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">อัปเดตสดจาก Bitkub</span>
+        </div>
+        <div class="relative h-64 sm:h-72 w-full">
+          <canvas id="barChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Scatter Plot Card (5-Zone Matrix) -->
+      <div class="card p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-navy" id="scatterTitle">แผนภาพกระจาย: ผลตอบแทน 7 วัน vs 24 ชม. ล่าสุด</h2>
+            <p class="text-xs text-slate-500">แยกสีตามสัญญาณตัดสินใจลงทุน (มุมขวาบน = แข็งแกร่งทั้งภาพสัปดาห์และวันนี้ · คลิกที่จุดเพื่อดูรายละเอียด)</p>
+          </div>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs">
+            <button id="modeReturnBtn" onclick="setScatterMode('return')" class="px-3 py-1.5 rounded-lg bg-white text-navy font-semibold shadow-sm">
+              7 วัน vs 24 ชม. (%)
+            </button>
+            <button id="modeScoreBtn" onclick="setScatterMode('score')" class="px-3 py-1.5 rounded-lg text-slate-600 font-medium">
+              คะแนนภาพใหญ่ vs สั้น
+            </button>
+          </div>
+        </div>
+
+        <div class="relative h-80 sm:h-96 w-full">
+          <canvas id="scatterChart"></canvas>
+        </div>
+
+        <!-- 5-Zone Interactive Legend -->
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-4 pt-3 border-t border-slate-100 text-xs">
+          <button onclick="toggleZone('strong')" id="legend-strong" class="zone-chip flex items-center gap-1.5 font-medium text-slate-700">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#10B981]"></span> เด่น (น่าลงทุน)
+          </button>
+          <button onclick="toggleZone('steady')" id="legend-steady" class="zone-chip flex items-center gap-1.5 font-medium text-slate-700">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#0EA5E9]"></span> มั่นคง (ถือต่อ)
+          </button>
+          <button onclick="toggleZone('recovery')" id="legend-recovery" class="zone-chip flex items-center gap-1.5 font-medium text-slate-700">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#F59E0B]"></span> ฟื้นตัว (ติดตาม)
+          </button>
+          <button onclick="toggleZone('pullback')" id="legend-pullback" class="zone-chip flex items-center gap-1.5 font-medium text-slate-700">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#8B5CF6]"></span> ย่อตัว (ทยอยสะสม)
+          </button>
+          <button onclick="toggleZone('weak')" id="legend-weak" class="zone-chip flex items-center gap-1.5 font-medium text-slate-700">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#F43F5E]"></span> อ่อนแอ (หลีกเลี่ยง)
+          </button>
+        </div>
+
+        <!-- Selected Scatter Point Inspector -->
+        <div id="selectedPointCard" class="hidden mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="spDot" class="w-3 h-3 rounded-full"></span>
+              <h3 id="spTitle" class="font-bold text-navy text-base">--</h3>
+              <span id="spZone" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border">--</span>
+            </div>
+            <p id="spMetrics" class="text-xs text-slate-600 mt-1">--</p>
+            <p id="spAdvice" class="text-xs text-slate-500 mt-0.5">--</p>
+          </div>
+          <button id="spAnalyzeBtn" class="px-4 py-2.5 rounded-xl bg-gold hover:bg-goldDark text-navy font-bold text-xs sm:text-sm whitespace-nowrap shadow-sm transition">
+            เปิดกราฟ 4 TF &amp; คำนวณเงินลงทุน →
+          </button>
+        </div>
+      </div>
+
+      <!-- Screener Ranking Table -->
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-navy">ตารางคัดกรองเหรียญน่าเทรด (เรียงตามคะแนนความแข็งแกร่ง)</h2>
+            <p class="text-xs text-slate-500">คัดกรองสภาพคล่องและ Spread อัตโนมัติจากกระดาน Bitkub จริง</p>
+          </div>
+          <select id="sortSelect" onchange="renderTable()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <option value="compositeScore">เรียงตามคะแนนรวม</option>
+            <option value="thbVolume">เรียงตามวอลุ่ม 24 ชม.</option>
+            <option value="percentChange24h">เรียงตาม % 24 ชม.</option>
+            <option value="ret7d">เรียงตาม % 7 วัน</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase">
+                <th class="py-2.5 px-2">เหรียญ</th>
+                <th class="py-2.5 px-2 text-right">ราคาล่าสุด (฿)</th>
+                <th class="py-2.5 px-2 text-right">24 ชม.</th>
+                <th class="py-2.5 px-2 text-right">7 วัน</th>
+                <th class="py-2.5 px-2 text-right">วอลุ่ม 24h</th>
+                <th class="py-2.5 px-2 text-right">RSI (1H)</th>
+                <th class="py-2.5 px-2 text-center">โซนสัญญาณ</th>
+                <th class="py-2.5 px-2 text-right">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="screenerTableBody" class="divide-y divide-slate-100">
+              <tr><td colspan="8" class="py-8 text-center text-slate-400">กำลังโหลดข้อมูลสดจาก Bitkub...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: MULTI-TF & POSITION SIZING ==================== -->
+    <section id="panel-analyze" class="hidden space-y-5">
+
+      <!-- Coin Selector Header -->
+      <div class="card p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3 flex-wrap">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">เลือกคู่เหรียญ Bitkub</label>
+            <div class="flex gap-2">
+              <input id="analyzeSearchInput" list="bitkubCoinList" type="text" value="BTC" class="w-36 sm:w-44 px-3 py-2 text-sm font-bold rounded-xl border border-slate-300 uppercase focus:ring-2 focus:ring-gold focus:outline-none" />
+              <button onclick="analyzeCoin(document.getElementById('analyzeSearchInput').value)" class="px-4 py-2 rounded-xl bg-navy text-white text-xs sm:text-sm font-semibold hover:bg-navyLight">
+                ดึงกราฟสด
+              </button>
+            </div>
+          </div>
+          <div id="quickChips" class="flex flex-wrap gap-1.5 pt-4 md:pt-5"></div>
+        </div>
+
+        <div id="coinPriceHeader" class="md:text-right border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+          <div class="flex md:justify-end items-baseline gap-2">
+            <span id="anPairLabel" class="text-lg font-extrabold text-navy">--/THB</span>
+            <span id="anChange24h" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100">--%</span>
+          </div>
+          <p id="anLastPrice" class="text-2xl font-extrabold text-navy mt-0.5">฿--</p>
+          <p id="anMetaStats" class="text-[11px] text-slate-500 mt-0.5">วอลุ่ม 24h: -- · Spread: --%</p>
+        </div>
+      </div>
+
+      <!-- Multi-TF Confluence Matrix (15m / 30m / 1H / 1D) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="tfMatrixGrid">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Chart + Position Sizing Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- Left 7 cols: Interactive Multi-TF Price & RSI Chart -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-sm sm:text-base font-bold text-navy">กราฟราคา + EMA 20/50 + แผนจุดเข้า/TP/SL</h2>
+                <p id="chartSubtitle" class="text-xs text-slate-500">เลือก Timeframe เพื่อดูโครงสร้างราคาจริงจาก Bitkub</p>
+              </div>
+              <div class="flex gap-1">
+                <button onclick="selectChartTF('15m')" id="tfbtn-15m" class="tf-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200">15m</button>
+                <button onclick="selectChartTF('30m')" id="tfbtn-30m" class="tf-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200">30m</button>
+                <button onclick="selectChartTF('1H')" id="tfbtn-1H" class="tf-btn active px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200">1H</button>
+                <button onclick="selectChartTF('1D')" id="tfbtn-1D" class="tf-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200">1D</button>
+              </div>
+            </div>
+
+            <div class="relative h-64 sm:h-72 w-full">
+              <canvas id="priceChart"></canvas>
+            </div>
+
+            <div class="mt-3 pt-3 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-semibold text-slate-500">RSI (14) — โซน Overbought &gt; 70 / Oversold &lt; 30</span>
+                <span id="currentRsiLabel" class="text-xs font-bold text-navy">RSI: --</span>
+              </div>
+              <div class="relative h-24 w-full">
+                <canvas id="rsiChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Automated Risk Warnings Box -->
+          <div class="card p-5">
+            <h3 class="text-sm font-bold text-navy mb-2.5 flex items-center gap-2">
+              <span>🛡️</span> ข้อควรระวังอัตโนมัติ (วิเคราะห์จากตลาดจริง)
+            </h3>
+            <ul id="warningsList" class="space-y-2 text-xs text-slate-700">
+              <li class="text-slate-400">กำลังประเมินความเสี่ยง...</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Right 5 cols: Position Sizing & Auto Trade Advisor -->
+        <div class="lg:col-span-5">
+          <div class="card p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-bold text-navy">คำนวณขนาดไม้ &amp; คำแนะนำอัตโนมัติ</h2>
+                <p class="text-[11px] text-slate-500">คำนวณหักค่าธรรมเนียม Bitkub 0.25%/ขา (+VAT 7%)</p>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] text-slate-400 block">Confluence</span>
+                <span id="confluenceBadge" class="text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-navy">--/100</span>
+              </div>
+            </div>
+
+            <!-- Overall Verdict Banner -->
+            <div id="verdictBox" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <p id="verdictTitle" class="text-sm font-bold text-navy">--</p>
+              <p id="verdictDesc" class="text-xs text-slate-600 mt-0.5">--</p>
+            </div>
+
+            <!-- User Inputs -->
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">เงินลงทุนที่เตรียมไว้ (บาท)</label>
+                <input id="capitalInput" type="number" min="100" step="500" value="10000" oninput="recalcPosition()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base font-bold text-navy focus:ring-2 focus:ring-gold focus:outline-none" />
+                <div class="flex gap-1.5 mt-1.5">
+                  <button onclick="setCapital(5000)" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">5,000</button>
+                  <button onclick="setCapital(10000)" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">10,000</button>
+                  <button onclick="setCapital(30000)" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">30,000</button>
+                  <button onclick="setCapital(50000)" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">50,000</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">สไตล์การเทรด</label>
+                  <select id="styleSelect" onchange="recalcPosition()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
+                    <option value="scalp">เทรดสั้น (15m–30m)</option>
+                    <option value="day" selected>Day Trade (1H)</option>
+                    <option value="swing">Swing (1H–1D)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">ระดับความเสี่ยง</label>
+                  <select id="riskSelect" onchange="recalcPosition()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
+                    <option value="1">อนุรักษนิยม (เสี่ยง 1%)</option>
+                    <option value="2" selected>สมดุล (เสี่ยง 2%)</option>
+                    <option value="3">เชิงรุก (เสี่ยง 3%)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Calculated Plan Output -->
+            <div class="rounded-xl bg-navy text-white p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-700 pb-2.5">
+                <span class="text-xs text-slate-300">งบลงทุนแนะนำสำหรับสัญญาณนี้</span>
+                <span id="recBudget" class="text-lg font-extrabold text-gold">฿--</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <div class="bg-slate-800/80 rounded-lg p-2.5">
+                  <span class="text-[10px] text-slate-400 block">ไม้ 1 (50% เข้าโซนปัจจุบัน)</span>
+                  <span id="entry1Price" class="font-bold text-white block mt-0.5">฿--</span>
+                  <span id="entry1Thb" class="text-[11px] text-emerald-300">฿--</span>
+                </div>
+                <div class="bg-slate-800/80 rounded-lg p-2.5">
+                  <span class="text-[10px] text-slate-400 block">ไม้ 2 (50% รอรับแนวรับ)</span>
+                  <span id="entry2Price" class="font-bold text-white block mt-0.5">฿--</span>
+                  <span id="entry2Thb" class="text-[11px] text-sky-300">฿--</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 text-xs pt-1">
+                <div class="bg-rose-500/15 border border-rose-500/30 rounded-lg p-2 text-center">
+                  <span class="text-[10px] text-rose-300 block">Stop Loss</span>
+                  <span id="slPrice" class="font-bold text-rose-200 block">฿--</span>
+                  <span id="slPct" class="text-[10px] text-rose-300">--%</span>
+                </div>
+                <div class="bg-emerald-500/15 border border-emerald-500/30 rounded-lg p-2 text-center">
+                  <span class="text-[10px] text-emerald-300 block">TP 1 (แบ่งขาย 50%)</span>
+                  <span id="tp1Price" class="font-bold text-emerald-200 block">฿--</span>
+                  <span id="tp1Pct" class="text-[10px] text-emerald-300">+--%</span>
+                </div>
+                <div class="bg-amber-500/15 border border-amber-500/30 rounded-lg p-2 text-center">
+                  <span class="text-[10px] text-amber-300 block">TP 2 (เป้าหมาย)</span>
+                  <span id="tp2Price" class="font-bold text-amber-200 block">฿--</span>
+                  <span id="tp2Pct" class="text-[10px] text-amber-300">+--%</span>
+                </div>
+              </div>
+
+              <div class="text-[11px] text-slate-300 space-y-1 pt-2 border-t border-slate-700">
+                <div class="flex justify-between">
+                  <span>จำนวนเหรียญประมาณการ (หลังหักค่าธรรมเนียมซื้อ)</span>
+                  <span id="estQty" class="font-semibold text-white">--</span>
+                </div>
+                <div class="flex justify-between">
+                  <span>ค่าธรรมเนียม Bitkub ไป-กลับ (~0.535% รวม VAT)</span>
+                  <span id="estFee" class="font-semibold text-amber-300">฿--</span>
+                </div>
+                <div class="flex justify-between">
+                  <span>คาดการณ์กำไรสุทธิ (กรณีถึง TP2) / ขาดทุนสุทธิ (SL)</span>
+                  <span id="estPnl" class="font-semibold text-white">--</span>
+                </div>
+                <div class="flex justify-between">
+                  <span>อัตราส่วน Risk : Reward (R:R)</span>
+                  <span id="estRR" class="font-bold text-gold">--</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SCREENER SETTINGS & API ==================== -->
+    <section id="panel-settings" class="hidden space-y-5">
+      <div class="card p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-navy">ตั้งค่าตัวกรองคัดเหรียญอัตโนมัติ (Screener Pipeline)</h2>
+          <p class="text-xs text-slate-500">ปรับเกณฑ์สภาพคล่องและจำนวนเหรียญที่จะดึงขึ้นมาแสดงบนกราฟจุด</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">วอลุ่ม 24 ชม. ขั้นต่ำ (บาท)</label>
+            <select id="cfgMinVol" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="1000000">1,000,000 บาท (เปิดกว้าง)</option>
+              <option value="3000000" selected>3,000,000 บาท (แนะนำ)</option>
+              <option value="10000000">10,000,000 บาท (สภาพคล่องสูง)</option>
+              <option value="30000000">30,000,000 บาท (เฉพาะเหรียญหลัก)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Spread สูงสุดไม่เกิน (%)</label>
+            <select id="cfgMaxSpread" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="0.5">0.50% (เข้มงวด)</option>
+              <option value="1.2" selected>1.20% (มาตรฐาน)</option>
+              <option value="2.5">2.50% (ยืดหยุ่น)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">จำนวนเหรียญบนกราฟจุด</label>
+            <select id="cfgLimit" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="12">Top 12 เหรียญ</option>
+              <option value="15" selected>Top 15 เหรียญ</option>
+              <option value="20">Top 20 เหรียญ</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ปักหมุดเหรียญที่สนใจเพิ่ม (คั่นด้วย ,)</label>
+            <input id="cfgPin" type="text" placeholder="เช่น OP,KUB,SOL" value="OP,BTC,ETH,SOL" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <input id="cfgHideStable" type="checkbox" checked class="rounded border-slate-300 text-navy" />
+            ซ่อน Stablecoin (USDT, USDC, DAI) ออกจากกราฟคัดกรอง
+          </label>
+          <button onclick="saveSettingsAndReload()" class="px-5 py-2.5 rounded-xl bg-gold hover:bg-goldDark text-navy font-bold text-xs sm:text-sm shadow-sm">
+            บันทึกเกณฑ์ &amp; สแกน Bitkub ใหม่
+          </button>
+        </div>
+      </div>
+
+      <!-- Architecture Info -->
+      <div class="card p-5 space-y-3">
+        <h2 class="text-base font-bold text-navy">สถานะการเชื่อมต่อ &amp; โครงสร้าง API จริง</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-navy">1. Bitkub Public Ticker API</p>
+            <p class="text-slate-600 mt-1">ดึงราคาล่าสุด, Bid/Ask, % เปลี่ยนแปลง 24 ชม. และมูลค่าซื้อขายทุกคู่เหรียญผ่าน Serverless Proxy (ไม่ต้องใช้ API Key)</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-navy">2. TradingView OHLCV History</p>
+            <p class="text-slate-600 mt-1">ดึงแท่งเทียนจริง <code>15m / 30m / 1H / 1D</code> มาคำนวณ EMA 20/50, RSI 14, ATR 14 และผลตอบแทนย้อนหลัง 7 วัน</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-navy">3. Netlify Edge Cache</p>
+            <p class="text-slate-600 mt-1">แก้ปัญหา CORS สมบูรณ์ และแคชข้อมูล 15–30 วินาทีเพื่อโหลดไวและไม่ติด Rate Limit ของ Bitkub</p>
+          </div>
+        </div>
+        <p id="apiDiagnostics" class="text-xs text-slate-500 pt-1">สถานะล่าสุด: รอการโหลดข้อมูล...</p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-6xl w-full mx-auto px-4 py-6 text-center text-[11px] text-slate-400">
+    Bitkub Quant Analytics · ข้อมูลราคาจาก Bitkub Public API · เพื่อการวิเคราะห์และวางแผนบริหารความเสี่ยงเท่านั้น ไม่ใช่คำแนะนำการลงทุน
+  </footer>
+
+<script>
+  // ==================== STATE ====================
+  let screenerData = null;
+  let currentAnalysis = null;
+  let activeChartTF = "1H";
+  let scatterMode = "return"; // 'return' | 'score'
+  let hiddenZones = new Set();
+
+  let barChartInst = null;
+  let scatterChartInst = null;
+  let priceChartInst = null;
+  let rsiChartInst = null;
+
+  const BITKUB_FEE_RATE = 0.0025 * 1.07; // 0.25% + 7% VAT on fee = 0.2675% per side
+
+  // ==================== FORMATTERS ====================
+  function fmtPrice(p) {
+    if (p == null || !Number.isFinite(p)) return "--";
+    if (p >= 1000) return p.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (p >= 1) return p.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    return p.toLocaleString("th-TH", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+  }
+
+  function fmtThb(v) {
+    if (v == null || !Number.isFinite(v)) return "--";
+    return "฿" + v.toLocaleString("th-TH", { maximumFractionDigits: 0 });
+  }
+
+  function fmtVol(v) {
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + " พันล้าน";
+    if (v >= 1e6) return (v / 1e6).toFixed(1) + " ล้าน";
+    if (v >= 1e3) return (v / 1e3).toFixed(0) + " พัน";
+    return String(Math.round(v));
+  }
+
+  function fmtPct(v) {
+    if (v == null || !Number.isFinite(v)) return "--%";
+    return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+  }
+
+  // ==================== NAVIGATION ====================
+  function switchTab(tab) {
+    ["overview", "analyze", "settings"].forEach((t) => {
+      document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+      document.getElementById(`tab-${t}`).classList.toggle("active", t === tab);
+    });
+    if (tab === "analyze" && !currentAnalysis) {
+      const defaultCoin = screenerData?.coins?.[0]?.coin || "BTC";
+      analyzeCoin(defaultCoin);
+    }
+  }
+
+  // ==================== SETTINGS ====================
+  function loadSavedSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("bkq_settings") || "{}");
+      if (saved.minVol) document.getElementById("cfgMinVol").value = saved.minVol;
+      if (saved.maxSpread) document.getElementById("cfgMaxSpread").value = saved.maxSpread;
+      if (saved.limit) document.getElementById("cfgLimit").value = saved.limit;
+      if (saved.pin !== undefined) document.getElementById("cfgPin").value = saved.pin;
+      if (saved.hideStable !== undefined) document.getElementById("cfgHideStable").checked = saved.hideStable;
+    } catch (_) {}
+  }
+
+  function getSettings() {
+    return {
+      minVol: document.getElementById("cfgMinVol").value,
+      maxSpread: document.getElementById("cfgMaxSpread").value,
+      limit: document.getElementById("cfgLimit").value,
+      pin: document.getElementById("cfgPin").value.trim(),
+      hideStable: document.getElementById("cfgHideStable").checked
+    };
+  }
+
+  function saveSettingsAndReload() {
+    const cfg = getSettings();
+    localStorage.setItem("bkq_settings", JSON.stringify(cfg));
+    switchTab("overview");
+    loadScreener(true);
+  }
+
+  // ==================== SCREENER FETCH ====================
+  async function loadScreener(force = false) {
+    const icon = document.getElementById("refreshIcon");
+    const badge = document.getElementById("statusBadge");
+    icon.classList.add("animate-spin");
+    badge.textContent = "กำลังดึงข้อมูลสด...";
+
+    const cfg = getSettings();
+    const params = new URLSearchParams({
+      minVol: cfg.minVol,
+      maxSpread: cfg.maxSpread,
+      limit: cfg.limit,
+      hideStable: String(cfg.hideStable),
+      pin: cfg.pin
+    });
+    if (force) params.set("_t", Date.now());
+
+    try {
+      const res = await fetch(`/api/screener?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "API Error");
+
+      screenerData = data;
+      document.getElementById("errorBanner").classList.add("hidden");
+      badge.textContent = "ออนไลน์ · Bitkub สด";
+      badge.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+
+      const dt = new Date(data.timestamp);
+      document.getElementById("lastUpdatedText").textContent =
+        `อัปเดตล่าสุด ${dt.toLocaleTimeString("th-TH")} (${data.latencyMs} ms) · ${data.source}`;
+      document.getElementById("apiDiagnostics").textContent =
+        `เชื่อมต่อสำเร็จ (${data.source}) · ความหน่วง ${data.latencyMs} ms · พบคู่เหรียญที่เปิดเทรดทั้งหมด ${data.totalMarketPairs} คู่`;
+
+      populateCoinDatalist(data.allPairs || []);
+      renderKPIs(data);
+      renderBarChart(data.coins);
+      renderScatterChart(data.coins);
+      renderTable();
+      renderQuickChips(data.coins);
+    } catch (err) {
+      badge.textContent = "เชื่อมต่อไม่ได้";
+      badge.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30";
+      document.getElementById("errorBanner").classList.remove("hidden");
+      document.getElementById("errorBannerMsg").textContent =
+        `รายละเอียด: ${err.message} — ต้องรันผ่าน Netlify (Deploy ขึ้นเว็บจริง หรือใช้คำสั่ง npx netlify-cli dev บนเครื่อง) เพื่อให้ฟังก์ชัน Proxy ดึงข้อมูล Bitkub ได้โดยไม่ติด CORS`;
+    } finally {
+      icon.classList.remove("animate-spin");
+    }
+  }
+
+  function populateCoinDatalist(allPairs) {
+    const dl = document.getElementById("bitkubCoinList");
+    dl.innerHTML = allPairs
+      .map((p) => `<option value="${p.coin}">${p.pairLabel} — ฿${fmtPrice(p.last)}</option>`)
+      .join("");
+  }
+
+  function renderQuickChips(coins) {
+    const container = document.getElementById("quickChips");
+    container.innerHTML = coins.slice(0, 6).map((c) => `
+      <button onclick="analyzeCoin('${c.coin}')" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-gold hover:text-navy text-slate-700 transition">
+        ${c.coin}
+      </button>
+    `).join("");
+  }
+
+  function renderKPIs(data) {
+    const coins = data.coins || [];
+    const strong = coins.filter((c) => c.zone === "strong").length;
+    const watch = coins.filter((c) => c.zone === "pullback" || c.zone === "recovery").length;
+    const totalVol = coins.reduce((acc, c) => acc + c.thbVolume, 0);
+
+    document.getElementById("kpiCount").textContent = `${coins.length} เหรียญ`;
+    document.getElementById("kpiTotalPairs").textContent = `คัดจากทั้งหมด ${data.totalMarketPairs} คู่บน Bitkub`;
+    document.getElementById("kpiStrong").textContent = `${strong} เหรียญ`;
+    document.getElementById("kpiWatch").textContent = `${watch} เหรียญ`;
+    document.getElementById("kpiVolume").textContent = fmtVol(totalVol) + " ฿";
+  }
+
+  // ==================== CHARTS (TAB 1) ====================
+  function renderBarChart(coins) {
+    const top8 = coins.slice(0, 8);
+    const ctx = document.getElementById("barChart").getContext("2d");
+    if (barChartInst) barChartInst.destroy();
+
+    barChartInst = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: top8.map((c) => c.coin),
+        datasets: [
+          {
+            label: "ผลตอบแทน 7 วัน (%)",
+            data: top8.map((c) => c.ret7d),
+            backgroundColor: "#0F172A",
+            borderRadius: 6,
+            maxBarThickness: 28
+          },
+          {
+            label: "24 ชม. ล่าสุด (%)",
+            data: top8.map((c) => c.percentChange24h),
+            backgroundColor: "#D97706",
+            borderRadius: 6,
+            maxBarThickness: 28
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (_, elements) => {
+          if (elements.length > 0) {
+            const coin = top8[elements[0].index];
+            openCoinAnalysis(coin.coin);
+          }
+        },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 18, font: { family: "Noto Sans Thai", size: 12 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${fmtPct(ctx.parsed.y)}`
+            }
+          }
+        },
+        scales: {
+          y: {
+            grid: { color: "#E2E8F0" },
+            ticks: { callback: (v) => v + "%" }
+          },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // Plugin to draw zero-axis crosshairs & coin labels on Scatter Plot
+  const scatterOverlayPlugin = {
+    id: "scatterOverlay",
+    afterDatasetsDraw(chart) {
+      const { ctx, scales: { x, y }, chartArea } = chart;
+      ctx.save();
+
+      // Dashed crosshair at 0,0 (or 50,50 in score mode)
+      const zeroVal = scatterMode === "return" ? 0 : 50;
+      const xPos = x.getPixelForValue(zeroVal);
+      const yPos = y.getPixelForValue(zeroVal);
+
+      ctx.strokeStyle = "#94A3B8";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+
+      if (xPos >= chartArea.left && xPos <= chartArea.right) {
+        ctx.beginPath();
+        ctx.moveTo(xPos, chartArea.top);
+        ctx.lineTo(xPos, chartArea.bottom);
+        ctx.stroke();
+      }
+      if (yPos >= chartArea.top && yPos <= chartArea.bottom) {
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, yPos);
+        ctx.lineTo(chartArea.right, yPos);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Draw coin ticker labels cleanly next to each dot
+      ctx.font = "600 10px Inter, sans-serif";
+      ctx.fillStyle = "#334155";
+      ctx.textAlign = "center";
+      chart.data.datasets.forEach((ds, dsIdx) => {
+        const meta = chart.getDatasetMeta(dsIdx);
+        if (meta.hidden) return;
+        meta.data.forEach((pt, i) => {
+          const raw = ds.data[i];
+          if (raw && raw.coin) {
+            ctx.fillText(raw.coin, pt.x, pt.y - 11);
+          }
+        });
+      });
+      ctx.restore();
+    }
+  };
+
+  function setScatterMode(mode) {
+    scatterMode = mode;
+    document.getElementById("modeReturnBtn").className =
+      mode === "return"
+        ? "px-3 py-1.5 rounded-lg bg-white text-navy font-semibold shadow-sm"
+        : "px-3 py-1.5 rounded-lg text-slate-600 font-medium";
+    document.getElementById("modeScoreBtn").className =
+      mode === "score"
+        ? "px-3 py-1.5 rounded-lg bg-white text-navy font-semibold shadow-sm"
+        : "px-3 py-1.5 rounded-lg text-slate-600 font-medium";
+    document.getElementById("scatterTitle").textContent =
+      mode === "return"
+        ? "แผนภาพกระจาย: ผลตอบแทน 7 วัน vs 24 ชม. ล่าสุด"
+        : "แผนภาพกระจาย: คะแนนภาพใหญ่ (Macro) vs โมเมนตัมระยะสั้น (1H)";
+    if (screenerData) renderScatterChart(screenerData.coins);
+  }
+
+  function toggleZone(zoneKey) {
+    if (hiddenZones.has(zoneKey)) hiddenZones.delete(zoneKey);
+    else hiddenZones.add(zoneKey);
+    document.getElementById(`legend-${zoneKey}`).classList.toggle("dimmed", hiddenZones.has(zoneKey));
+    if (screenerData) renderScatterChart(screenerData.coins);
+  }
+
+  function renderScatterChart(coins) {
+    const visible = coins.filter((c) => !hiddenZones.has(c.zone));
+    const points = visible.map((c) => ({
+      x: scatterMode === "return" ? c.ret7d : c.macroScore,
+      y: scatterMode === "return" ? c.percentChange24h : c.shortScore,
+      coin: c.coin,
+      meta: c
+    }));
+
+    const ctx = document.getElementById("scatterChart").getContext("2d");
+    if (scatterChartInst) scatterChartInst.destroy();
+
+    scatterChartInst = new Chart(ctx, {
+      type: "scatter",
+      data: {
+        datasets: [
+          {
+            label: "Bitkub Coins",
+            data: points,
+            backgroundColor: points.map((p) => p.meta.color),
+            borderColor: "#FFFFFF",
+            borderWidth: 2,
+            pointRadius: 9,
+            pointHoverRadius: 12
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (_, elements) => {
+          if (elements.length > 0) {
+            const p = points[elements[0].index].meta;
+            showSelectedPoint(p);
+          }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#0F172A",
+            padding: 10,
+            callbacks: {
+              title: (items) => {
+                const m = items[0].raw.meta;
+                return `${m.pairLabel} — ฿${fmtPrice(m.last)}`;
+              },
+              label: (item) => {
+                const m = item.raw.meta;
+                return [
+                  `โซน: ${m.label}`,
+                  `7 วัน: ${fmtPct(m.ret7d)} | 24 ชม.: ${fmtPct(m.percentChange24h)}`,
+                  `RSI (1H): ${m.rsi1h} | วอลุ่ม: ${fmtVol(m.thbVolume)} ฿`,
+                  `คลิกที่จุดเพื่อเปิดแผนวางไม้`
+                ];
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: scatterMode === "return" ? "ผลตอบแทน 7 วัน (%)" : "คะแนนแนวโน้มภาพใหญ่ (0–100)",
+              font: { family: "Noto Sans Thai", weight: "600", size: 12 }
+            },
+            grid: { color: "#F1F5F9" }
+          },
+          y: {
+            title: {
+              display: true,
+              text: scatterMode === "return" ? "ผลตอบแทน 24 ชม. (%)" : "คะแนนโมเมนตัมระยะสั้น 1H (0–100)",
+              font: { family: "Noto Sans Thai", weight: "600", size: 12 }
+            },
+            grid: { color: "#F1F5F9" }
+          }
+        }
+      },
+      plugins: [scatterOverlayPlugin]
+    });
+  }
+
+  function showSelectedPoint(c) {
+    const card = document.getElementById("selectedPointCard");
+    card.classList.remove("hidden");
+    document.getElementById("spDot").style.backgroundColor = c.color;
+    document.getElementById("spTitle").textContent = `${c.pairLabel} · ฿${fmtPrice(c.last)}`;
+    document.getElementById("spZone").textContent = c.label;
+    document.getElementById("spZone").style.color = c.color;
+    document.getElementById("spMetrics").textContent =
+      `7 วัน: ${fmtPct(c.ret7d)} | 24 ชม.: ${fmtPct(c.percentChange24h)} | RSI 1H: ${c.rsi1h} | วอลุ่ม 24h: ${fmtVol(c.thbVolume)} ฿ | Spread: ${c.spreadPct}%`;
+    document.getElementById("spAdvice").textContent = `💡 ${c.shortAdvice}`;
+    document.getElementById("spAnalyzeBtn").onclick = () => openCoinAnalysis(c.coin);
+  }
+
+  function renderTable() {
+    if (!screenerData) return;
+    const sortBy = document.getElementById("sortSelect").value;
+    const rows = [...screenerData.coins].sort((a, b) => b[sortBy] - a[sortBy]);
+    const tbody = document.getElementById("screenerTableBody");
+
+    tbody.innerHTML = rows.map((c) => `
+      <tr class="hover:bg-slate-50 transition">
+        <td class="py-3 px-2">
+          <div class="font-bold text-navy">${c.coin}</div>
+          <div class="text-[10px] text-slate-400">Score ${c.compositeScore}/100</div>
+        </td>
+        <td class="py-3 px-2 text-right font-semibold text-navy">฿${fmtPrice(c.last)}</td>
+        <td class="py-3 px-2 text-right font-semibold ${c.percentChange24h >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtPct(c.percentChange24h)}</td>
+        <td class="py-3 px-2 text-right font-semibold ${c.ret7d >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${fmtPct(c.ret7d)}</td>
+        <td class="py-3 px-2 text-right text-slate-600">${fmtVol(c.thbVolume)}</td>
+        <td class="py-3 px-2 text-right font-medium ${c.rsi1h > 70 ? 'text-rose-600' : c.rsi1h < 35 ? 'text-emerald-600' : 'text-slate-700'}">${c.rsi1h}</td>
+        <td class="py-3 px-2 text-center">
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full" style="background:${c.color}18; color:${c.color}">
+            <span class="w-2 h-2 rounded-full" style="background:${c.color}"></span>
+            ${c.label.split(" ")[0]}
+          </span>
+        </td>
+        <td class="py-3 px-2 text-right">
+          <button onclick="openCoinAnalysis('${c.coin}')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy hover:bg-navyLight text-white">
+            วางไม้
+          </button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  // ==================== TAB 2: MULTI-TF DEEP ANALYSIS ====================
+  function openCoinFromSearch() {
+    const val = document.getElementById("quickSearchInput").value.trim().toUpperCase();
+    if (!val) return;
+    openCoinAnalysis(val);
+  }
+
+  function openCoinAnalysis(coin) {
+    document.getElementById("analyzeSearchInput").value = coin.toUpperCase();
+    switchTab("analyze");
+    analyzeCoin(coin);
+  }
+
+  async function analyzeCoin(coin) {
+    const clean = String(coin || "BTC").trim().toUpperCase().replace("/THB", "").replace("_THB", "");
+    document.getElementById("analyzeSearchInput").value = clean;
+    document.getElementById("anPairLabel").textContent = `${clean}/THB`;
+    document.getElementById("anLastPrice").textContent = "กำลังโหลด...";
+
+    try {
+      const res = await fetch(`/api/analyze?symbol=${encodeURIComponent(clean)}_THB`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(data.error || "ไม่พบข้อมูลเหรียญนี้บน Bitkub");
+        return;
+      }
+      currentAnalysis = data;
+      renderAnalysisHeader(data);
+      renderTFMatrix(data.timeframes);
+      renderWarnings(data.warnings);
+      recalcPosition();
+      selectChartTF(activeChartTF);
+    } catch (err) {
+      alert("ไม่สามารถเชื่อมต่อ /api/analyze ได้: " + err.message);
+    }
+  }
+
+  function renderAnalysisHeader(data) {
+    const t = data.ticker;
+    document.getElementById("anPairLabel").textContent = t.pairLabel;
+    document.getElementById("anLastPrice").textContent = `฿${fmtPrice(t.last)}`;
+    const chEl = document.getElementById("anChange24h");
+    chEl.textContent = fmtPct(t.percentChange24h);
+    chEl.className = `text-xs font-bold px-2.5 py-0.5 rounded-full ${
+      t.percentChange24h >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+    }`;
+    document.getElementById("anMetaStats").textContent =
+      `7 วัน: ${fmtPct(t.ret7d)} · วอลุ่ม 24h: ${fmtVol(t.thbVolume)} ฿ · Spread: ${t.spreadPct}%`;
+
+    document.getElementById("confluenceBadge").textContent = `${data.confluenceScore}/100`;
+    const vb = document.getElementById("verdictBox");
+    const colorMap = {
+      BUY: "bg-emerald-50 border-emerald-200 text-emerald-900",
+      ACCUMULATE: "bg-sky-50 border-sky-200 text-sky-900",
+      WAIT: "bg-amber-50 border-amber-200 text-amber-900",
+      AVOID: "bg-rose-50 border-rose-200 text-rose-900"
+    };
+    vb.className = `p-3.5 rounded-xl border ${colorMap[data.verdict] || "bg-slate-50 border-slate-200"}`;
+    document.getElementById("verdictTitle").textContent = `สรุปสัญญาณรวม: ${data.verdictTh}`;
+    document.getElementById("verdictDesc").textContent = `${data.zone.label} — ${data.zone.shortAdvice}`;
+  }
+
+  function renderTFMatrix(tfs) {
+    const order = ["15m", "30m", "1H", "1D"];
+    const names = { "15m": "15 นาที (Scalp)", "30m": "30 นาที (จังหวะเข้า)", "1H": "1 ชั่วโมง (โครงสร้างวัน)", "1D": "1 วัน (เทรนด์หลัก)" };
+    const grid = document.getElementById("tfMatrixGrid");
+
+    grid.innerHTML = order.map((k) => {
+      const tf = tfs[k];
+      const badgeCls =
+        tf.trend === "BULLISH"
+          ? "bg-emerald-100 text-emerald-700"
+          : tf.trend === "BEARISH"
+          ? "bg-rose-100 text-rose-700"
+          : "bg-amber-100 text-amber-700";
+      const trendTh = tf.trend === "BULLISH" ? "ขาขึ้น" : tf.trend === "BEARISH" ? "ขาลง" : "ไซด์เวย์";
+      return `
+        <div onclick="selectChartTF('${k}')" class="card p-3.5 cursor-pointer hover:border-gold transition">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-navy">${names[k]}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}">${trendTh}</span>
+          </div>
+          <div class="flex items-baseline justify-between mt-2">
+            <span class="text-xl font-extrabold text-navy">${tf.score}<span class="text-xs font-normal text-slate-400">/100</span></span>
+            <span class="text-xs text-slate-600">RSI <strong class="${tf.rsi > 70 ? 'text-rose-600' : tf.rsi < 35 ? 'text-emerald-600' : 'text-navy'}">${tf.rsi}</strong></span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1.5 flex justify-between">
+            <span>EMA20: ฿${fmtPrice(tf.ema20)}</span>
+            <span>ATR: ${tf.atrPct}%</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderWarnings(warnings) {
+    const ul = document.getElementById("warningsList");
+    ul.innerHTML = (warnings || []).map((w) => {
+      const icon = w.level === "high" ? "🔴" : w.level === "medium" ? "🟠" : "🟢";
+      return `<li class="flex items-start gap-2 leading-relaxed"><span>${icon}</span><span>${w.text}</span></li>`;
+    }).join("");
+  }
+
+  // ==================== POSITION SIZING ENGINE ====================
+  let currentPlan = null;
+
+  function setCapital(val) {
+    document.getElementById("capitalInput").value = val;
+    recalcPosition();
+  }
+
+  function recalcPosition() {
+    if (!currentAnalysis) return;
+    const capital = Math.max(0, Number(document.getElementById("capitalInput").value || 0));
+    const style = document.getElementById("styleSelect").value;
+    const riskPct = Number(document.getElementById("riskSelect").value || 2);
+
+    const t = currentAnalysis.ticker;
+    const price = t.last;
+    const tfKey = style === "scalp" ? "15m" : style === "day" ? "1H" : "1D";
+    const tf = currentAnalysis.timeframes[tfKey] || currentAnalysis.timeframes["1H"];
+
+    const atr = tf.atr > 0 ? tf.atr : price * 0.02;
+    const slMult = style === "scalp" ? 1.3 : style === "day" ? 1.6 : 2.0;
+    const tp1Mult = style === "scalp" ? 1.6 : style === "day" ? 2.2 : 3.0;
+    const tp2Mult = style === "scalp" ? 2.6 : style === "day" ? 3.5 : 5.0;
+
+    // 2-Tranche Entry
+    const entry1 = price;
+    const entry2 = Math.max(tf.support || price * 0.97, price - atr * 0.75);
+    const avgEntry = (entry1 + entry2) / 2;
+
+    const sl = Math.max(0.000001, Math.min(entry2 - atr * 0.8, avgEntry - atr * slMult));
+    const tp1 = avgEntry + atr * tp1Mult;
+    const tp2 = avgEntry + atr * tp2Mult;
+
+    const stopDistPct = ((avgEntry - sl) / avgEntry) * 100;
+    const tp1Pct = ((tp1 - avgEntry) / avgEntry) * 100;
+    const tp2Pct = ((tp2 - avgEntry) / avgEntry) * 100;
+
+    // Risk-based Position Sizing capped by Confluence Allocation Factor
+    const maxRiskThb = capital * (riskPct / 100);
+    const riskSizedBudget = stopDistPct > 0.2 ? maxRiskThb / (stopDistPct / 100) : capital;
+    const confluenceCap = capital * currentAnalysis.allocationFactor;
+    const recBudget = Math.min(capital, riskSizedBudget, confluenceCap);
+
+    const entry1Thb = recBudget * 0.5;
+    const entry2Thb = recBudget * 0.5;
+
+    const feeBuy = recBudget * BITKUB_FEE_RATE;
+    const netInvested = Math.max(0, recBudget - feeBuy);
+    const qty = avgEntry > 0 ? netInvested / avgEntry : 0;
+
+    const grossValTp2 = qty * tp2;
+    const feeSellTp2 = grossValTp2 * BITKUB_FEE_RATE;
+    const netProfitTp2 = grossValTp2 - feeSellTp2 - recBudget;
+
+    const grossValSl = qty * sl;
+    const feeSellSl = grossValSl * BITKUB_FEE_RATE;
+    const netLossSl = recBudget - (grossValSl - feeSellSl);
+
+    const totalRoundTripFee = feeBuy + (recBudget * BITKUB_FEE_RATE);
+    const rr = netLossSl > 0 ? netProfitTp2 / netLossSl : 0;
+
+    currentPlan = { entry1, entry2, avgEntry, sl, tp1, tp2 };
+
+    document.getElementById("recBudget").textContent =
+      recBudget <= 0 ? "฿0 (แนะนำชะลอ)" : fmtThb(recBudget);
+    document.getElementById("entry1Price").textContent = `฿${fmtPrice(entry1)}`;
+    document.getElementById("entry1Thb").textContent = fmtThb(entry1Thb);
+    document.getElementById("entry2Price").textContent = `฿${fmtPrice(entry2)}`;
+    document.getElementById("entry2Thb").textContent = fmtThb(entry2Thb);
+
+    document.getElementById("slPrice").textContent = `฿${fmtPrice(sl)}`;
+    document.getElementById("slPct").textContent = `-${stopDistPct.toFixed(2)}%`;
+    document.getElementById("tp1Price").textContent = `฿${fmtPrice(tp1)}`;
+    document.getElementById("tp1Pct").textContent = `+${tp1Pct.toFixed(2)}%`;
+    document.getElementById("tp2Price").textContent = `฿${fmtPrice(tp2)}`;
+    document.getElementById("tp2Pct").textContent = `+${tp2Pct.toFixed(2)}%`;
+
+    document.getElementById("estQty").textContent =
+      qty > 0 ? `${qty.toLocaleString("th-TH", { maximumFractionDigits: 4 })} ${t.coin}` : "0";
+    document.getElementById("estFee").textContent = fmtThb(totalRoundTripFee);
+    document.getElementById("estPnl").innerHTML =
+      recBudget > 0
+        ? `<span class="text-emerald-300">+${fmtThb(netProfitTp2)}</span> / <span class="text-rose-300">-${fmtThb(netLossSl)}</span>`
+        : "--";
+    document.getElementById("estRR").textContent =
+      rr > 0 ? `1 : ${rr.toFixed(2)}` : "--";
+
+    if (currentAnalysis) renderPriceAndRsiCharts(activeChartTF);
+  }
+
+  // ==================== MULTI-TF PRICE & RSI CHARTS ====================
+  function selectChartTF(tf) {
+    activeChartTF = tf;
+    ["15m", "30m", "1H", "1D"].forEach((k) => {
+      document.getElementById(`tfbtn-${k}`).classList.toggle("active", k === tf);
+    });
+    if (currentAnalysis) renderPriceAndRsiCharts(tf);
+  }
+
+  function renderPriceAndRsiCharts(tfKey) {
+    const tf = currentAnalysis.timeframes[tfKey];
+    if (!tf || !tf.available || tf.candles.length === 0) return;
+
+    document.getElementById("chartSubtitle").textContent =
+      `${currentAnalysis.ticker.pairLabel} · Timeframe ${tfKey} (${tf.candles.length} แท่งล่าสุด) · แนวรับ ฿${fmtPrice(tf.support)} / แนวต้าน ฿${fmtPrice(tf.resistance)}`;
+    document.getElementById("currentRsiLabel").textContent = `RSI (14): ${tf.rsi}`;
+
+    const labels = tf.candles.map((c) => {
+      const d = new Date(c.t * 1000);
+      if (tfKey === "1D") return d.toLocaleDateString("th-TH", { day: "2-digit", month: "short" });
+      return d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+    });
+    const closes = tf.candles.map((c) => c.c);
+
+    const datasets = [
+      {
+        label: "ราคาปิด (THB)",
+        data: closes,
+        borderColor: "#0F172A",
+        backgroundColor: "rgba(15, 23, 42, 0.06)",
+        fill: true,
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.2
+      },
+      {
+        label: "EMA 20",
+        data: tf.ema20Series,
+        borderColor: "#F59E0B",
+        borderWidth: 1.6,
+        pointRadius: 0,
+        tension: 0.2
+      },
+      {
+        label: "EMA 50",
+        data: tf.ema50Series,
+        borderColor: "#0EA5E9",
+        borderWidth: 1.6,
+        pointRadius: 0,
+        tension: 0.2
+      }
+    ];
+
+    if (currentPlan) {
+      datasets.push(
+        {
+          label: "TP1",
+          data: labels.map(() => currentPlan.tp1),
+          borderColor: "#10B981",
+          borderDash: [5, 5],
+          borderWidth: 1.2,
+          pointRadius: 0
+        },
+        {
+          label: "Stop Loss",
+          data: labels.map(() => currentPlan.sl),
+          borderColor: "#F43F5E",
+          borderDash: [5, 5],
+          borderWidth: 1.2,
+          pointRadius: 0
+        }
+      );
+    }
+
+    const pCtx = document.getElementById("priceChart").getContext("2d");
+    if (priceChartInst) priceChartInst.destroy();
+    priceChartInst = new Chart(pCtx, {
+      type: "line",
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11, family: "Noto Sans Thai" } } }
+        },
+        scales: {
+          x: { ticks: { maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } },
+          y: { ticks: { font: { size: 10 }, callback: (v) => "฿" + fmtPrice(v) }, grid: { color: "#F1F5F9" } }
+        }
+      }
+    });
+
+    // RSI Chart
+    const rCtx = document.getElementById("rsiChart").getContext("2d");
+    if (rsiChartInst) rsiChartInst.destroy();
+    rsiChartInst = new Chart(rCtx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "RSI 14",
+            data: tf.rsiSeries,
+            borderColor: "#8B5CF6",
+            borderWidth: 1.8,
+            pointRadius: 0,
+            tension: 0.2
+          },
+          {
+            label: "70",
+            data: labels.map(() => 70),
+            borderColor: "rgba(244,63,94,0.45)",
+            borderDash: [3, 3],
+            borderWidth: 1,
+            pointRadius: 0
+          },
+          {
+            label: "30",
+            data: labels.map(() => 30),
+            borderColor: "rgba(16,185,129,0.45)",
+            borderDash: [3, 3],
+            borderWidth: 1,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { display: false },
+          y: { min: 0, max: 100, ticks: { stepSize: 30, font: { size: 9 } }, grid: { color: "#F1F5F9" } }
+        }
+      }
+    });
+  }
+
+  // ==================== BOOT ====================
+  loadSavedSettings();
+  loadScreener(false);
+</script>
+</body>
+</html>
