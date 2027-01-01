@@ -7,10 +7,14 @@ const {
 } = require("./_ta");
 
 exports.handler = async (event) => {
+  const qsCheck = event.queryStringParameters || {};
+  const isFresh = Boolean(qsCheck._t || qsCheck.fresh === "1");
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": "*",
-    "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30"
+    "Cache-Control": isFresh
+      ? "no-store, no-cache, must-revalidate, max-age=0"
+      : "public, s-maxage=5"
   };
 
   if (event.httpMethod === "OPTIONS") {

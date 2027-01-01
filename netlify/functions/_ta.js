@@ -1,7 +1,7 @@
 // Technical Analysis & Bitkub Public API Utilities (V2 — Strict THB-Only, Zero Dependencies)
 
 const BITKUB_BASE = "https://api.bitkub.com";
-const STABLECOINS = new Set(["USDT", "USDC", "DAI", "FDUSD", "TUSD", "BUSD", "PYUSD", "EURC"]);
+const STABLECOINS = new Set(["USDT", "USDC", "DAI", "FDUSD", "TUSD", "BUSD", "PYUSD", "EURC", "RLUSD", "USDE", "USDP", "USD1", "GUSD", "EURT"]);
 
 async function fetchJsonWithTimeout(url, timeoutMs = 6500) {
   const controller = new AbortController();
